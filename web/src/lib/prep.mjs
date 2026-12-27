@@ -24,6 +24,44 @@ export function countDone(file, items, ticks) {
 
 export const MAX_TASK_TEXT = 300;
 
+/**
+ * The most a saved progress state may weigh: its compact JSON, in UTF-8 bytes,
+ * the same bytes the viewer sends. Measured, not derived from the task limits
+ * below, because a character can take 1 to 6 bytes once encoded and escaped,
+ * and the keys (company slugs, `file::text` ticks) count toward it too.
+ * 8 MiB is about 25,000 full-length ASCII tasks, or 9,000 in CJK.
+ */
+export const PROGRESS_STATE_MAX_BYTES = 8 * 1024 * 1024;
+
+/** Room on top of the state limit for the edit a save carries. */
+export const PROGRESS_EDIT_BYTES = 1024 * 1024;
+
+/**
+ * The state limit for one save: PROGRESS_STATE_MAX_BYTES, or the size of the
+ * state already saved when that is larger (progress saved before the limit
+ * existed), so a state the GET returns can always be saved again. Pass the
+ * saved state's progressBytes, not the file size, so pretty-printing never
+ * grows the allowance.
+ * @param {number} existingFileBytes progressBytes of the saved state, 0 when there is none
+ */
+export function progressStateLimit(existingFileBytes) {
+  return Math.max(PROGRESS_STATE_MAX_BYTES, existingFileBytes);
+}
+
+/**
+ * Compact JSON size of a state, in UTF-8 bytes, counting every tick and every
+ * task's `done` at its longer spelling (`false`). Ticking or unticking a box
+ * therefore never changes the measure, so a save can't shrink or grow the
+ * allowance the next one gets.
+ */
+export function progressBytes(state) {
+  const ticks = Object.fromEntries(Object.keys(state.ticks || {}).map((k) => [k, false]));
+  const tasks = Object.fromEntries(
+    Object.entries(state.tasks || {}).map(([c, list]) => [c, list.map((t) => ({ ...t, done: false }))]),
+  );
+  return new TextEncoder().encode(JSON.stringify({ ticks, tasks })).length;
+}
+
 /** True when a saved task is longer than the limit. The API refuses such input
  *  instead of shortening it, so a save never loses part of what the user typed. */
 export function hasOversizedTask(raw) {
