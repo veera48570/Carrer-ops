@@ -174,6 +174,7 @@ classes adds a row there instead of a new file.
 
 | Bug class | Contract suite | Add the row to |
 |-----------|----------------|----------------|
+| Data root: a script run from another directory must read and write under the data root | `data-root-contract.test.mjs` | `SCRIPTS` |
 | Line endings: a CRLF file must be edited or read like its LF version | `crlf-contract.test.mjs` | `WRITERS` or `READERS` |
 
 See `CONTRIBUTING.md` for the full contribution flow.
