@@ -985,7 +985,7 @@ try {
   if (takesPin) followupRetracted = await retractPin({ beforeWrite: true, dryRun: flags.dryRun });
   // For an undo that fails after that and leaves the row Applied.
   const putPinBack = async () => {
-    if (followupRetracted?.retracted) await restoreFollowupPins(target.num, followupRetracted, { trackerPath: APPS_FILE });
+    if (followupRetracted?.retracted) await restoreFollowupPins(target.num, followupRetracted);
   };
 
   if ((statusChanged || noteChanged) && !flags.dryRun) {
