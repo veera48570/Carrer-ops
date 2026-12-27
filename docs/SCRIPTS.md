@@ -1304,6 +1304,13 @@ CAREER_OPS_SCAN_HISTORY=data/scan-history.bridge.tsv \
   node scan.mjs
 ```
 
+To score the lane, queue its pending rows first: `batch-runner.sh` reads only `batch/batch-input.tsv`. `sync-batch-input.mjs` and `reconcile-pipeline.mjs` both read `CAREER_OPS_PIPELINE`, so set it for both commands, or the lane you scored keeps its rows pending:
+
+```bash
+CAREER_OPS_PIPELINE=data/pipeline.bridge.md node sync-batch-input.mjs
+CAREER_OPS_PIPELINE=data/pipeline.bridge.md batch/batch-runner.sh
+```
+
 Give a lane its own `CAREER_OPS_SCAN_HISTORY`, not just its own pipeline. That file is the dedup source, so lanes sharing it silently suppress each other: a posting surfaced in one lane counts as a duplicate in the other and never appears there, with only the `Duplicates: skipped` counter to show for it.
 
 Defaults are unchanged, so a single-lane setup needs none of this. Note that the remaining outputs (`data/scan-runs.tsv`, `data/portal-health.tsv`, `data/applications.md`) are still shared across lanes, so `stats.mjs` and the other analytics scripts pool lanes together.
