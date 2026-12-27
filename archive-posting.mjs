@@ -44,7 +44,7 @@ const DATA_ROOT = getCareerOpsRoot();
 const JDS_DIR = join(DATA_ROOT, 'jds');
 const PIPELINE_PATH = resolvePipelinePath(DATA_ROOT);
 
-const KNOWN_FLAGS = ['--company', '--role', '--report', '--pipeline', '--dry-run', '--help', '-h'];
+const KNOWN_FLAGS = ['--company', '--role', '--report', '--pipeline', '--dry-run', '--failures-ok', '--help', '-h'];
 const VALUE_FLAGS = ['--company', '--role', '--report'];
 
 // A real posting page's rendered text — title, description, requirements,
@@ -110,6 +110,22 @@ export async function postingPdfText(bytes, { expectedText = '', title = '', com
 // never fires on it (#6713). A challenge the browser passes reloads the real
 // posting under its own title, and that capture is kept.
 
+/**
+ * A scheduled run treats a bot-block or closed page as a posting that cannot
+ * be archived, not as a fault in the step. With the flag a per-URL failure
+ * exits 0; a crash or a failed write still exits 1.
+ */
+export function archiveExitCode(failed, { failuresOk = false, storageFailed = 0 } = {}) {
+  return storageFailed > 0 || (failed > 0 && !failuresOk) ? 1 : 0;
+}
+
+const STORAGE_ERROR_CODES = new Set(['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EDQUOT', 'EEXIST', 'ENOTDIR', 'EISDIR', 'EIO', 'EMFILE', 'ENFILE', 'ENAMETOOLONG']);
+
+/** A filesystem fault, which --failures-ok must not hide. */
+export function isStorageError(err) {
+  return STORAGE_ERROR_CODES.has(err?.code);
+}
+
 // ── CLI parsing ──────────────────────────────────────────────────────────────
 
 const HELP_TEXT = `
@@ -131,6 +147,7 @@ const HELP_TEXT = `
     --report <num>     Key the capture to a report/tracker number (recommended)
     --pipeline         Archive all pending (- [ ]) entries in data/pipeline.md
     --dry-run          Preview filename without saving
+    --failures-ok      Exit 0 when only some postings failed to archive (a scheduled run)
     --help             Show this help
 
   OUTPUT
@@ -159,6 +176,7 @@ let overrideCompany = null;
 let overrideRole = null;
 let pipelineMode = false;
 let dryRun = false;
+let failuresOk = false;
 let reportNum = null;
 
 // Parsing lives in a function, not at module scope, so importing this file for
@@ -186,6 +204,8 @@ function parseCliArgs(args) {
       pipelineMode = true;
     } else if (arg === '--dry-run') {
       dryRun = true;
+    } else if (arg === '--failures-ok') {
+      failuresOk = true;
     } else if (arg.startsWith('--company=')) {
       overrideCompany = arg.slice('--company='.length).trim();
     } else if (arg === '--company') {
@@ -346,7 +366,7 @@ function extractCompanyFromUrl(url) {
  */
 async function extractPipelineEntries() {
   if (!existsSync(PIPELINE_PATH)) {
-    console.error('data/pipeline.md not found. Add URLs there first.');
+    console.error(`${PIPELINE_PATH} not found. Add URLs there first.`);
     process.exit(1);
   }
 
@@ -570,6 +590,7 @@ async function main() {
 
   const results = [];
   let failed = 0;
+  let storageFailed = 0;
 
   if (dryRun) {
     // Dry-run: no browser needed — use URL-based detection only
@@ -602,6 +623,7 @@ async function main() {
           console.error(`   ❌  Failed: ${err.message.split('\n')[0]}`);
           results.push({ url, error: err.message });
           failed++;
+          if (isStorageError(err)) storageFailed++;
         }
       }
     } finally {
@@ -629,7 +651,7 @@ async function main() {
   }
   console.log('─'.repeat(62) + '\n');
 
-  if (failed > 0) process.exit(1);
+  if (archiveExitCode(failed, { failuresOk, storageFailed })) process.exit(1);
 }
 
 if (isMainModule(import.meta.url)) {
