@@ -24,7 +24,7 @@ import { postingKey } from '../../url-key.mjs';
 import { resolvePipelinePath } from '../../path-resolver.mjs';
 import { entryUrl, pipelineEntries } from '../../lib/pipeline-md.mjs';
 import {
-  extractUrls, isCleanUrl, isAuthenticEmail, parseRoleAtCompany,
+  extractUrls, extractLinkTexts, isCleanUrl, isAuthenticEmail, parseRoleAtCompany,
   getMessageBody, companyFromUrl,
 } from './_helpers.mjs';
 
@@ -165,9 +165,19 @@ export default {
       }
 
       const seed = parseRoleAtCompany(subject);
-      const cleanUrls = extractUrls(getMessageBody(msg.payload)).filter(isCleanUrl);
+      const body = getMessageBody(msg.payload);
+      // Keyed by posting, not exact URL: the plain-text part links the same job
+      // without the HTML part's tracking params and carries no link text.
+      const linkTexts = new Map();
+      if (!seed?.role) {
+        for (const [url, text] of extractLinkTexts(body)) {
+          const key = postingKey(url);
+          if (!linkTexts.has(key)) linkTexts.set(key, text);
+        }
+      }
+      const cleanUrls = extractUrls(body).filter(isCleanUrl);
       const candidates = cleanUrls.map(url => ({
-        title: seed?.role || 'Job lead (email)',
+        title: seed?.role || linkTexts.get(postingKey(url)) || 'Job lead (email)',
         url,
         company: companyFromUrl(url) || seed?.company || '',
         location: '',

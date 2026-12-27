@@ -3,6 +3,7 @@
 // contributed by @SparshGarg999 in #1203 (with thanks). Files prefixed with _
 // are never discovered as plugins.
 
+import { HTML_TAG_RE, stripHtmlComments, visibleText } from '../../providers/_html-to-text.mjs';
 import { fragmentPostingId } from '../../url-key.mjs';
 
 /**
@@ -21,6 +22,41 @@ export function extractUrls(body) {
     urls.push(url);
   }
   return [...new Set(urls)];
+}
+
+/**
+ * Visible text of each `<a href>` in an HTML body, keyed by its URL (with
+ * `&amp;` decoded, as extractUrls returns it). A digest alert (one email, many
+ * jobs, e.g. x28 / jobagent.ch) names each job only in its link text; the
+ * subject names none. First text wins for a URL linked twice.
+ * @param {string} body
+ * @returns {Map<string, string>}
+ */
+export function extractLinkTexts(body) {
+  const texts = new Map();
+  if (!body) return texts;
+  // stripHtmlComments leaves an unterminated comment in place.
+  const html = stripHtmlComments(body).split('<!--', 1)[0];
+  const attrs = /\s([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+  let url = '';
+  let start = 0;
+  for (const match of html.matchAll(HTML_TAG_RE)) {
+    const tag = match[0];
+    if (/^<a[\s>]/i.test(tag)) {
+      url = '';
+      for (const [, name, double, single, bare] of tag.matchAll(attrs)) {
+        if (name.toLowerCase() !== 'href') continue;
+        url = (double ?? single ?? bare).replace(/&amp;/g, '&');
+        break;
+      }
+      start = match.index + tag.length;
+    } else if (url && /^<\/a\s*>$/i.test(tag)) {
+      const text = visibleText(html.slice(start, match.index)).slice(0, 200);
+      if (text && !texts.has(url)) texts.set(url, text);
+      url = '';
+    }
+  }
+  return texts;
 }
 
 /** File types that are page furniture (logos, webfonts, media), never a posting. */
