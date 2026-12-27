@@ -15,7 +15,7 @@ import { delimiter, isAbsolute, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { ROOT, pass, fail, rmSync, getBash } from './helpers.mjs';
+import { ROOT, pass, fail, rmSync, getBash, installHeadlessLaunch } from './helpers.mjs';
 
 console.log('\nBatch: completed without a valid tracker addition');
 const read = (path) => readFileSync(join(ROOT, path), 'utf8').replace(/\r\n/g, '\n');
@@ -216,7 +216,9 @@ print_summary
       for (const d of ['reports', 'data']) mkdirSync(join(dir, d), { recursive: true });
       const copy = join(batchDir, 'batch-runner.sh');
       writeFileSync(copy, runner);
+      installHeadlessLaunch(dir);
       chmodSync(copy, 0o755);
+      installHeadlessLaunch(dir);
       writeFileSync(join(batchDir, 'batch-prompt.md'), 'Fixture prompt for {{URL}} {{ID}}\n');
       writeFileSync(join(batchDir, 'batch-input.tsv'), 'id\turl\tsource\tnotes\n1\thttps://jobs.example.test/acme/1\tfixture\t-\n');
       writeFileSync(join(batchDir, 'batch-state.tsv'), `${STATE_HEADER}\n${flagged(1, '2026-01-30T10:00:00Z', '041')}\n`);
